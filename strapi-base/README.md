@@ -123,6 +123,15 @@ Vérifiez que les variables Bunny sont présentes côté environnement et que le
 - Réutilisez au maximum
 - Documentez dans le displayName
 
+### Gestion des événements photo (socle initial)
+- Chaque événement appartient à un organisateur Strapi et peut avoir une date d'expiration.
+- Un jeton aléatoire privé est généré pour le lien de partage de l'événement.
+- Les photos peuvent être rattachées à un événement; les photos existantes sans événement restent compatibles.
+- Les routes `GET/POST /api/events`, `GET/PATCH /api/events/:id` et `POST /api/events/:id/close` exigent une session utilisateur Strapi et filtrent les lectures/modifications par propriétaire.
+- Les événements sont créés en brouillon; leur activation après paiement et les liens invités ne sont pas encore implémentés.
+- Les routes invitées, les écrans organisateur, les uploads isolés par événement et le paiement restent à construire.
+- N'ajoutez pas de routes CRUD publiques génériques pour les événements : les contrôles de propriété sont appliqués par ces contrôleurs personnalisés.
+
 ### Types TypeScript
 - Ne modifiez JAMAIS les fichiers générés
 - Régénérez après chaque changement de schema

@@ -83,5 +83,11 @@ export default {
       type: 'email',
       private: true,
     },
+    event: {
+      type: 'relation',
+      relation: 'manyToOne',
+      target: 'api::event.event',
+      inversedBy: 'photos',
+    },
   },
 }
