@@ -25,5 +25,17 @@ export default {
       path: '/events/:id/close',
       handler: 'api::event.event.closeMine',
     },
+    {
+      method: 'POST',
+      path: '/events/:id/checkout-session',
+      handler: 'api::event.event.saveCheckoutSession',
+      config: { auth: false },
+    },
+    {
+      method: 'POST',
+      path: '/events/payment/fulfill',
+      handler: 'api::event.event.fulfillPayment',
+      config: { auth: false },
+    },
   ],
 }

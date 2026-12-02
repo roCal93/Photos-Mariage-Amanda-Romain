@@ -18,6 +18,13 @@ Template de base pour tous les projets frontend.
 
 - Activez la protection d'origine + rate limiting distribué (Upstash) pour les endpoints publics.
 - Voir `docs/security-hardening.md`.
+- Les galeries événement utilisent `PHOTO_SHARE_INTERNAL_API_SECRET` côté serveur; configurez-le identiquement dans Next.js et Strapi.
+- Les invités ouvrent `/{locale}/share/{token}`. Configurez `NEXT_PUBLIC_STRAPI_URL`, `PHOTO_SHARE_INTERNAL_API_SECRET`, `BUNNY_CDN_URL`, `BUNNY_STORAGE_ZONE` et `BUNNY_API_KEY` dans les environnements de déploiement.
+- L'upload d'image est envoyé directement à Strapi pour éviter la limite de taille des fonctions serverless Next.js. Ajoutez le domaine du front à `ALLOWED_ORIGINS` côté Strapi. Upstash Redis est recommandé aussi côté Strapi pour le rate limiting multi-instance.
+- L'espace organisateur est disponible sur `/{locale}/organizer`; l'inscription utilise le endpoint Strapi Users & Permissions. Le JWT est stocké dans un cookie HttpOnly côté navigateur et n'est pas exposé au code client.
+- Le bouton de paiement crée une session Stripe Checkout à 29 € TTC en paiement unique. L'événement reste en brouillon jusqu'à la confirmation d'un webhook Stripe signé; l'accès de 90 jours commence à cet instant.
+- Configurez `STRIPE_SECRET_KEY` et `STRIPE_WEBHOOK_SECRET` uniquement côté serveur. En mode test, configurez le webhook `https://<domaine>/api/stripe/webhook` pour `checkout.session.completed` et `checkout.session.async_payment_succeeded`; utilisez Stripe Tax avec la collecte d'adresse pour le prix TTC.
+- Le quota de stockage de 10 Go n'est pas encore appliqué côté serveur; ne le présentez pas comme une garantie jusqu'à l'ajout du contrôle de stockage.
 
 ## Utilisation
 

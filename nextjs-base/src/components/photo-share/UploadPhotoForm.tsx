@@ -30,6 +30,20 @@ function getDirectBunnyUploadUrl() {
   }
 }
 
+function getDirectEventUploadUrl(shareToken: string) {
+  const baseUrl = process.env.NEXT_PUBLIC_STRAPI_URL
+  if (!baseUrl) return null
+
+  try {
+    return new URL(
+      `/api/events/share/${encodeURIComponent(shareToken)}/upload`,
+      baseUrl
+    ).toString()
+  } catch {
+    return null
+  }
+}
+
 type BunnyUploadResponse = {
   url?: string
   mime?: string
@@ -59,19 +73,32 @@ function getErrorMessage(error: BunnyUploadResponse['error']) {
 async function uploadMediaToBunny(
   file: File,
   authorName: string,
-  onProgress?: (loaded: number, total: number) => void
+  onProgress?: (loaded: number, total: number) => void,
+  shareToken?: string
 ) {
   const bunnyBody = new FormData()
   bunnyBody.append('file', file)
   bunnyBody.append('authorName', authorName)
 
   const directBunnyUrl = getDirectBunnyUploadUrl()
-  const uploadTargets = directBunnyUrl
-    ? [
+  const directEventUploadUrl = shareToken
+    ? getDirectEventUploadUrl(shareToken)
+    : null
+  const uploadTargets = shareToken
+    ? directEventUploadUrl
+      ? [
+        {
+          url: directEventUploadUrl,
+          label: 'Strapi galerie',
+        },
+      ]
+      : []
+    : directBunnyUrl
+      ? [
         { url: directBunnyUrl, label: 'direct Strapi' },
         { url: BUNNY_UPLOAD_PROXY_URL, label: 'proxy Next.js' },
       ]
-    : [{ url: BUNNY_UPLOAD_PROXY_URL, label: 'proxy Next.js' }]
+      : [{ url: BUNNY_UPLOAD_PROXY_URL, label: 'proxy Next.js' }]
 
   const attemptUpload = (uploadUrl: string, targetLabel: string) =>
     new Promise<BunnyUploadAttempt>((resolve, reject) => {
@@ -169,7 +196,13 @@ async function uploadMediaToBunny(
   }
 }
 
-export function UploadPhotoForm() {
+export function UploadPhotoForm({
+  shareToken,
+  onPublished,
+}: {
+  shareToken?: string
+  onPublished?: () => void
+}) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [submitting, setSubmitting] = useState(false)
   const [state, setState] = useState<SubmitState>({ type: 'idle' })
@@ -200,6 +233,16 @@ export function UploadPhotoForm() {
       setState({
         type: 'error',
         message: 'Sélectionne au moins un fichier avant de publier.',
+      })
+      setUploadPhase('idle')
+      setSubmitting(false)
+      return
+    }
+
+    if (shareToken && rawFiles.length > 20) {
+      setState({
+        type: 'error',
+        message: 'Tu peux envoyer jusqu’à 20 photos à la fois.',
       })
       setUploadPhase('idle')
       setSubmitting(false)
@@ -249,7 +292,8 @@ export function UploadPhotoForm() {
                   )
                 }
               }
-            }
+            },
+            shareToken
           )
 
           uploadedMedia[index] = uploadedMediaItem
@@ -267,7 +311,10 @@ export function UploadPhotoForm() {
       const uploadedMedia = await uploadFiles(rawFiles)
       setUploadPhase('publishing')
 
-      const publishResponse = await fetch('/api/photo-upload', {
+      const publishUrl = shareToken
+        ? `/api/events/share/${encodeURIComponent(shareToken)}/photos`
+        : '/api/photo-upload'
+      const publishResponse = await fetch(publishUrl, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -301,6 +348,7 @@ export function UploadPhotoForm() {
         type: 'success',
         message: `${rawFiles.length} média(s) publié(s) avec succès.`,
       })
+      onPublished?.()
     } catch (error) {
       setState({
         type: 'error',
@@ -335,7 +383,11 @@ export function UploadPhotoForm() {
           ref={fileInputRef}
           name="files"
           type="file"
-          accept="image/*,video/mp4,video/quicktime,video/webm"
+          accept={
+            shareToken
+              ? 'image/jpeg,image/png,image/webp'
+              : 'image/*,video/mp4,video/quicktime,video/webm'
+          }
           multiple
           required
           className="sr-only"

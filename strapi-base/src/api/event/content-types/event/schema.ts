@@ -30,6 +30,28 @@ export default {
     expiresAt: {
       type: 'datetime',
     },
+    billingStatus: {
+      type: 'enumeration',
+      enum: ['unpaid', 'paid', 'refunded'],
+      default: 'unpaid',
+      required: true,
+    },
+    stripeCheckoutSessionId: {
+      type: 'string',
+      private: true,
+    },
+    stripePaymentIntentId: {
+      type: 'string',
+      private: true,
+    },
+    paidAt: {
+      type: 'datetime',
+    },
+    storageLimitBytes: {
+      type: 'biginteger',
+      default: '10737418240',
+      required: true,
+    },
     owner: {
       type: 'relation',
       relation: 'manyToOne',

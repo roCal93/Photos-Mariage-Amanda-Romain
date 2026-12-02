@@ -39,6 +39,16 @@ JWT_SECRET=votre-secret
 # Exemple pour un site Amanda Traduction :
 ALLOWED_ORIGINS=https://amandatraduction.com,https://www.amandatraduction.com,https://traduction-amanda-production.up.railway.app
 
+# Galeries événement
+PHOTO_SHARE_INTERNAL_API_SECRET=<secret aleatoire genere avec openssl rand -base64 32>
+BUNNY_CDN_URL=https://votre-cdn.b-cdn.net
+BUNNY_STORAGE_ZONE=votre-zone-de-stockage
+BUNNY_API_KEY=votre-cle-de-stockage
+# UPSTASH_REDIS_REST_URL=...   # recommandé pour le rate limiting multi-instance
+# UPSTASH_REDIS_REST_TOKEN=...
+
+# Stripe est configuré uniquement sur Next.js; aucun secret Stripe n'est requis côté Strapi.
+
 # Notes:
 # - Les previews Vercel sont autorisées automatiquement par regex (si configuré dans middleware),
 #   vous n'avez pas besoin d'énumérer toutes les URLs de preview.
@@ -55,6 +65,8 @@ ALLOWED_ORIGINS=https://amandatraduction.com,https://www.amandatraduction.com,ht
 # Vous pouvez aussi utiliser le script fourni pour tester :
 # ./scripts/check-cors.sh "https://www.amandatraduction.com" "https://traduction-amanda-production.up.railway.app/api/work-items?pagination[limit]=1"
 ```
+
+Dans le déploiement Next.js, configurez `STRIPE_SECRET_KEY` et `STRIPE_WEBHOOK_SECRET`, ainsi que la même valeur de `PHOTO_SHARE_INTERNAL_API_SECRET`. En production, déclarez dans Stripe un webhook vers `https://<domaine-nextjs>/api/stripe/webhook` pour les événements `checkout.session.completed` et `checkout.session.async_payment_succeeded`. Le mode test doit être validé avant le passage en production.
 
 Astuce (si erreur SWC lors du build) :
 

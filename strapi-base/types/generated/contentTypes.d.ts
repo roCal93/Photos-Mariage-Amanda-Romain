@@ -677,6 +677,11 @@ export interface ApiEventEvent extends Struct.CollectionTypeSchema {
     draftAndPublish: false;
   };
   attributes: {
+    billingStatus: Schema.Attribute.Enumeration<
+      ['unpaid', 'paid', 'refunded']
+    > &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'unpaid'>;
     createdAt: Schema.Attribute.DateTime;
     expiresAt: Schema.Attribute.DateTime;
     owner: Schema.Attribute.Relation<
@@ -684,14 +689,20 @@ export interface ApiEventEvent extends Struct.CollectionTypeSchema {
       'plugin::users-permissions.user'
     > &
       Schema.Attribute.Required;
+    paidAt: Schema.Attribute.DateTime;
     photos: Schema.Attribute.Relation<'oneToMany', 'api::photo.photo'>;
     shareToken: Schema.Attribute.String &
       Schema.Attribute.Required &
       Schema.Attribute.Unique &
       Schema.Attribute.Private;
+    storageLimitBytes: Schema.Attribute.BigInteger &
+      Schema.Attribute.Required &
+      Schema.Attribute.DefaultTo<'10737418240'>;
     status: Schema.Attribute.Enumeration<['draft', 'active', 'closed']> &
       Schema.Attribute.Required &
       Schema.Attribute.DefaultTo<'draft'>;
+    stripeCheckoutSessionId: Schema.Attribute.String & Schema.Attribute.Private;
+    stripePaymentIntentId: Schema.Attribute.String & Schema.Attribute.Private;
     title: Schema.Attribute.String & Schema.Attribute.Required;
     updatedAt: Schema.Attribute.DateTime;
   };

@@ -123,13 +123,21 @@ Vérifiez que les variables Bunny sont présentes côté environnement et que le
 - Réutilisez au maximum
 - Documentez dans le displayName
 
-### Gestion des événements photo (socle initial)
-- Chaque événement appartient à un organisateur Strapi et peut avoir une date d'expiration.
+### Gestion et paiement des événements photo
+- Chaque événement appartient à un organisateur Strapi. La date d'expiration est déterminée par le webhook de paiement confirmé (90 jours après paiement); elle ne peut pas être définie par l'organisateur.
 - Un jeton aléatoire privé est généré pour le lien de partage de l'événement.
 - Les photos peuvent être rattachées à un événement; les photos existantes sans événement restent compatibles.
 - Les routes `GET/POST /api/events`, `GET/PATCH /api/events/:id` et `POST /api/events/:id/close` exigent une session utilisateur Strapi et filtrent les lectures/modifications par propriétaire.
-- Les événements sont créés en brouillon; leur activation après paiement et les liens invités ne sont pas encore implémentés.
-- Les routes invitées, les écrans organisateur, les uploads isolés par événement et le paiement restent à construire.
+- L'activation n'est possible que via `POST /api/events/payment/fulfill`, protégé par `PHOTO_SHARE_INTERNAL_API_SECRET` et appelé après vérification de la signature et du paiement Stripe côté Next.js. L'ID de Checkout doit correspondre à celui enregistré pour l'événement; les notifications répétées sont traitées de manière idempotente.
+- `POST /api/events/:id/checkout-session` enregistre côté Strapi l'ID d'une session Checkout après vérification de l'événement et de son propriétaire.
+- Les invités consultent `/api/events/share/:token`; les photos sont listées uniquement pour cet événement.
+- Les uploads invités sont contrôlés par jeton, limités aux images JPEG/PNG/WebP de 30 Mo et stockés sous un chemin propre à l'événement.
+- Configurez `PHOTO_SHARE_INTERNAL_API_SECRET` avec le même secret aléatoire (32 caractères minimum) que dans Next.js. Les routes de lecture et de publication des galeries ne répondent pas sans cet en-tête serveur-à-serveur.
+- L'espace organisateur utilise les routes authentifiées Strapi Users & Permissions. Le front doit appeler les routes via son proxy Next.js; ne stockez pas le JWT dans `localStorage`.
+- Configurez `BUNNY_CDN_URL`, `BUNNY_STORAGE_ZONE` et `BUNNY_API_KEY`. Le domaine Next.js doit figurer dans `ALLOWED_ORIGINS` pour permettre les uploads directs navigateur vers Strapi.
+- Configurez Upstash Redis (`UPSTASH_REDIS_REST_URL` et `UPSTASH_REDIS_REST_TOKEN`) pour distribuer la limite de dépôts entre plusieurs instances; sans Redis, le fallback en mémoire est local à chaque instance.
+- Le CDN Bunny utilisé ici sert des URLs publiques : l'accès par lien protège la découverte de la galerie, mais ne rend pas les fichiers eux-mêmes privés si leur URL directe est connue.
+- Le plafond de stockage de 10 Go est enregistré sur l'événement mais n'est pas encore appliqué aux dépôts. La modération et la suppression automatisée restent à construire.
 - N'ajoutez pas de routes CRUD publiques génériques pour les événements : les contrôles de propriété sont appliqués par ces contrôleurs personnalisés.
 
 ### Types TypeScript

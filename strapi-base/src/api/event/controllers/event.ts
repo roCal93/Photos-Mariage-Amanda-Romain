@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto'
+import { randomBytes, timingSafeEqual } from 'node:crypto'
 import { factories } from '@strapi/strapi'
 
 type CreateCoreControllerArg = Parameters<
@@ -23,18 +23,33 @@ function serializeEvent(event: Record<string, unknown>) {
     title: event.title,
     status: event.status,
     expiresAt: event.expiresAt,
+    shareToken: event.shareToken,
+    billingStatus: event.billingStatus,
+    stripeCheckoutSessionId: event.stripeCheckoutSessionId,
+    paidAt: event.paidAt,
+    storageLimitBytes: event.storageLimitBytes,
     createdAt: event.createdAt,
     updatedAt: event.updatedAt,
   }
 }
 
-function parseExpiry(value: unknown): string | null | undefined {
-  if (value === undefined) return undefined
-  if (value === null || value === '') return null
-  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
-    return undefined
+function hasInternalAccess(ctx: any): boolean {
+  const expected = process.env.PHOTO_SHARE_INTERNAL_API_SECRET
+  const received = ctx.request.headers['x-photo-share-internal']
+  if (
+    typeof expected !== 'string' ||
+    expected.length < 32 ||
+    typeof received !== 'string'
+  ) {
+    return false
   }
-  return new Date(value).toISOString()
+
+  const expectedBuffer = Buffer.from(expected)
+  const receivedBuffer = Buffer.from(received)
+  return (
+    expectedBuffer.length === receivedBuffer.length &&
+    timingSafeEqual(expectedBuffer, receivedBuffer)
+  )
 }
 
 export default factories.createCoreController(
@@ -51,6 +66,11 @@ export default factories.createCoreController(
           'title',
           'status',
           'expiresAt',
+          'shareToken',
+          'billingStatus',
+          'stripeCheckoutSessionId',
+          'paidAt',
+          'storageLimitBytes',
           'createdAt',
           'updatedAt',
         ],
@@ -75,6 +95,11 @@ export default factories.createCoreController(
           'title',
           'status',
           'expiresAt',
+          'shareToken',
+          'billingStatus',
+          'stripeCheckoutSessionId',
+          'paidAt',
+          'storageLimitBytes',
           'createdAt',
           'updatedAt',
         ],
@@ -94,22 +119,18 @@ export default factories.createCoreController(
       const title = typeof body?.title === 'string' ? body.title.trim() : ''
       if (!title || title.length > 120) {
         return ctx.badRequest(
-          'Le titre est obligatoire et limité à 120 caractères.'
+          'Le titre est obligatoire et limité à 120 caractères.',
         )
-      }
-
-      const expiresAt = parseExpiry(body?.expiresAt)
-      if (body?.expiresAt !== undefined && expiresAt === undefined) {
-        return ctx.badRequest('La date d’expiration est invalide.')
       }
 
       const event = await strapi.entityService.create(UID, {
         data: {
           title,
           status: 'draft',
+          billingStatus: 'unpaid',
+          storageLimitBytes: '10737418240',
           shareToken: randomBytes(32).toString('base64url'),
           owner: ownerId,
-          ...(expiresAt !== undefined ? { expiresAt } : {}),
         },
       })
 
@@ -136,6 +157,11 @@ export default factories.createCoreController(
           'title',
           'status',
           'expiresAt',
+          'shareToken',
+          'billingStatus',
+          'stripeCheckoutSessionId',
+          'paidAt',
+          'storageLimitBytes',
           'createdAt',
           'updatedAt',
         ],
@@ -150,31 +176,30 @@ export default factories.createCoreController(
 
       const body = getBody(ctx)
       if (!body) return ctx.badRequest('Corps de requête invalide.')
+      if (body.expiresAt !== undefined) {
+        return ctx.badRequest(
+          'La durée de la galerie commence à la confirmation du paiement.',
+        )
+      }
 
       const data: Record<string, unknown> = {}
       if (body.title !== undefined) {
         const title = typeof body.title === 'string' ? body.title.trim() : ''
         if (!title || title.length > 120) {
           return ctx.badRequest(
-            'Le titre est obligatoire et limité à 120 caractères.'
+            'Le titre est obligatoire et limité à 120 caractères.',
           )
         }
         data.title = title
-      }
-
-      if (body.expiresAt !== undefined) {
-        const expiresAt = parseExpiry(body.expiresAt)
-        if (expiresAt === undefined) {
-          return ctx.badRequest('La date d’expiration est invalide.')
-        }
-        data.expiresAt = expiresAt
       }
 
       if (Object.keys(data).length === 0) {
         return ctx.badRequest('Aucun champ modifiable fourni.')
       }
 
-      const updated = await strapi.entityService.update(UID, event.id, { data })
+      const updated = await strapi.entityService.update(UID, event.id, {
+        data,
+      })
       ctx.body = { data: serializeEvent(updated) }
     },
 
@@ -197,6 +222,11 @@ export default factories.createCoreController(
           'title',
           'status',
           'expiresAt',
+          'shareToken',
+          'billingStatus',
+          'stripeCheckoutSessionId',
+          'paidAt',
+          'storageLimitBytes',
           'createdAt',
           'updatedAt',
         ],
@@ -215,5 +245,129 @@ export default factories.createCoreController(
       })
       ctx.body = { data: serializeEvent(updated) }
     },
-  })
+
+    async saveCheckoutSession(ctx) {
+      if (!hasInternalAccess(ctx)) return ctx.unauthorized()
+
+      const eventId = Number(ctx.params.id)
+      const body = getBody(ctx)
+      const ownerId = Number(body?.ownerId)
+      const sessionId = body?.sessionId
+      const expectedSessionId = body?.expectedSessionId
+      if (
+        !Number.isSafeInteger(eventId) ||
+        eventId < 1 ||
+        !Number.isSafeInteger(ownerId) ||
+        ownerId < 1 ||
+        typeof sessionId !== 'string' ||
+        !/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId) ||
+        (expectedSessionId !== null &&
+          (typeof expectedSessionId !== 'string' ||
+            !/^cs_(test|live)_[A-Za-z0-9]+$/.test(expectedSessionId)))
+      ) {
+        return ctx.badRequest('Données de session de paiement invalides.')
+      }
+
+      const events = await strapi.entityService.findMany(UID, {
+        filters: {
+          id: { $eq: eventId },
+          owner: { id: { $eq: ownerId } },
+        },
+        fields: ['id', 'status', 'billingStatus', 'stripeCheckoutSessionId'],
+        limit: 1,
+      })
+      const event = events[0]
+      if (!event) return ctx.notFound('Événement introuvable.')
+      if (event.status === 'closed' || event.billingStatus === 'paid') {
+        return ctx.badRequest('Cet événement ne peut pas être payé.')
+      }
+      if (event.stripeCheckoutSessionId === sessionId) {
+        ctx.body = { data: { saved: true } }
+        return
+      }
+      if (event.stripeCheckoutSessionId !== expectedSessionId) {
+        ctx.status = 409
+        ctx.body = {
+          error: 'Une autre session de paiement a déjà été créée.',
+        }
+        return
+      }
+
+      await strapi.entityService.update(UID, event.id, {
+        data: { stripeCheckoutSessionId: sessionId },
+      })
+      ctx.body = { data: { saved: true } }
+    },
+
+    async fulfillPayment(ctx) {
+      if (!hasInternalAccess(ctx)) return ctx.unauthorized()
+
+      const body = getBody(ctx)
+      const eventId = Number(body?.eventId)
+      const ownerId = Number(body?.ownerId)
+      const sessionId = body?.sessionId
+      const paymentIntentId = body?.paymentIntentId
+      if (
+        !Number.isSafeInteger(eventId) ||
+        eventId < 1 ||
+        !Number.isSafeInteger(ownerId) ||
+        ownerId < 1 ||
+        typeof sessionId !== 'string' ||
+        !/^cs_(test|live)_[A-Za-z0-9]+$/.test(sessionId) ||
+        (paymentIntentId !== null && typeof paymentIntentId !== 'string')
+      ) {
+        return ctx.badRequest('Données de paiement invalides.')
+      }
+
+      const events = await strapi.entityService.findMany(UID, {
+        filters: {
+          id: { $eq: eventId },
+          owner: { id: { $eq: ownerId } },
+        },
+        fields: ['id', 'status', 'billingStatus', 'stripeCheckoutSessionId'],
+        limit: 1,
+      })
+      const event = events[0]
+      if (!event) return ctx.notFound('Événement introuvable.')
+
+      if (
+        event.billingStatus === 'paid' &&
+        event.stripeCheckoutSessionId === sessionId
+      ) {
+        ctx.body = { data: { fulfilled: true, alreadyFulfilled: true } }
+        return
+      }
+
+      if (
+        event.status === 'closed' ||
+        event.billingStatus === 'paid' ||
+        event.stripeCheckoutSessionId !== sessionId
+      ) {
+        strapi.log.warn(
+          'Ignoring a payment for a stale or closed event checkout.',
+          {
+            eventId,
+            sessionId,
+          },
+        )
+        ctx.body = { data: { fulfilled: false } }
+        return
+      }
+
+      const paidAt = new Date()
+      const expiresAt = new Date(paidAt.getTime() + 90 * 24 * 60 * 60 * 1000)
+      await strapi.entityService.update(UID, event.id, {
+        data: {
+          status: 'active',
+          billingStatus: 'paid',
+          stripePaymentIntentId:
+            typeof paymentIntentId === 'string' ? paymentIntentId : null,
+          paidAt,
+          expiresAt,
+          storageLimitBytes: '10737418240',
+        },
+      })
+      ctx.body = { data: { fulfilled: true, alreadyFulfilled: false } }
+    },
+  }),
 )
