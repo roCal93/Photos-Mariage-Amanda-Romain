@@ -20,7 +20,7 @@
     "next": "16.4.6",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "resend": "^6.39.0",
+    "resend": "^6.41.0",
     "sanitize-html": "^2.18.2"
   },
   "devDependencies": {
@@ -37,7 +37,7 @@
     "eslint-config-next": "16.4.6",
     "husky": "^9.1.6",
     "jsdom": "^31.0.1",
-    "lint-staged": "^17.6.1",
+    "lint-staged": "^17.6.3",
     "prettier": "^3.10.1",
     "strapi-to-typescript": "^2.0.15",
     "tailwindcss": "^4",
