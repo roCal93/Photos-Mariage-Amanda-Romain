@@ -16,7 +16,23 @@ type OrganizerEvent = {
 
 type ApiResult<T> = {
   data?: T
-  error?: string
+  error?: unknown
+}
+
+function getApiErrorMessage(error: unknown, fallback: string) {
+  if (typeof error === 'string') return error
+  if (!error || typeof error !== 'object') return fallback
+
+  const apiError = error as {
+    message?: unknown
+    details?: { errors?: Array<{ message?: unknown }> }
+  }
+  const detailMessage = apiError.details?.errors?.find(
+    (detail) => typeof detail.message === 'string'
+  )?.message
+  if (typeof detailMessage === 'string') return detailMessage
+  if (typeof apiError.message === 'string') return apiError.message
+  return fallback
 }
 
 function formatStatus(status: OrganizerEvent['status']) {
@@ -56,7 +72,9 @@ export function OrganizerDashboard({ locale }: { locale: string }) {
         return
       }
       if (!response.ok || !Array.isArray(body?.data)) {
-        setError(body?.error || 'Impossible de charger vos événements.')
+        setError(
+          getApiErrorMessage(body?.error, 'Impossible de charger vos événements.')
+        )
         return
       }
       setEvents(body.data)
@@ -90,7 +108,7 @@ export function OrganizerDashboard({ locale }: { locale: string }) {
         .json()
         .catch(() => null)) as ApiResult<OrganizerEvent> | null
       if (!response.ok || !body?.data) {
-        setError(body?.error || 'La création a échoué.')
+        setError(getApiErrorMessage(body?.error, 'La création a échoué.'))
         return
       }
       form.reset()
@@ -119,7 +137,7 @@ export function OrganizerDashboard({ locale }: { locale: string }) {
         .json()
         .catch(() => null)) as ApiResult<OrganizerEvent> | null
       if (!response.ok) {
-        setError(body?.error || 'La modification a échoué.')
+        setError(getApiErrorMessage(body?.error, 'La modification a échoué.'))
         return
       }
       setNotice('Galerie fermée.')
@@ -149,7 +167,7 @@ export function OrganizerDashboard({ locale }: { locale: string }) {
         .json()
         .catch(() => null)) as ApiResult<OrganizerEvent> | null
       if (!response.ok) {
-        setError(body?.error || 'La modification a échoué.')
+        setError(getApiErrorMessage(body?.error, 'La modification a échoué.'))
         return
       }
       setEditingId(null)

@@ -128,6 +128,7 @@ Vérifiez que les variables Bunny sont présentes côté environnement et que le
 - Un jeton aléatoire privé est généré pour le lien de partage de l'événement.
 - Les photos peuvent être rattachées à un événement; les photos existantes sans événement restent compatibles.
 - Les routes `GET/POST /api/events`, `GET/PATCH /api/events/:id` et `POST /api/events/:id/close` exigent une session utilisateur Strapi et filtrent les lectures/modifications par propriétaire.
+- Au démarrage, Strapi attribue au rôle authentifié Users & Permissions les droits nécessaires aux routes organisateur; redéployez Strapi après cette modification pour éliminer les réponses 403 dues aux permissions manquantes.
 - L'activation n'est possible que via `POST /api/events/payment/fulfill`, protégé par `PHOTO_SHARE_INTERNAL_API_SECRET` et appelé après vérification de la signature et du paiement Stripe côté Next.js. L'ID de Checkout doit correspondre à celui enregistré pour l'événement; les notifications répétées sont traitées de manière idempotente.
 - `POST /api/events/:id/checkout-session` enregistre côté Strapi l'ID d'une session Checkout après vérification de l'événement et de son propriétaire.
 - Les invités consultent `/api/events/share/:token`; les photos sont listées uniquement pour cet événement.
