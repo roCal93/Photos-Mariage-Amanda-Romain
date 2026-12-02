@@ -1,124 +1,30 @@
 import type { Core } from '@strapi/strapi'
-import { randomUUID } from 'node:crypto'
 
-async function ensurePublicPhotoPermissions(strapi: Core.Strapi) {
-  if (process.env.NODE_ENV === 'production') {
-    return
-  }
+async function ensureRolePermissions(
+  strapi: Core.Strapi,
+  roleType: 'public' | 'authenticated',
+  actions: string[]
+) {
+  const role = await strapi.db.query('plugin::users-permissions.role').findOne({
+    where: { type: roleType },
+    select: ['id'],
+  })
 
-  const connection = strapi.db.connection
-  const publicRole = await connection('up_roles')
-    .select('id')
-    .where({ type: 'public' })
-    .first()
-
-  if (!publicRole?.id) {
-    return
-  }
-
-  const actions = ['api::photo.photo.find', 'api::photo.photo.findOne']
-  const now = Date.now()
-
-  for (const action of actions) {
-    let permission = await connection('up_permissions')
-      .select('id')
-      .where({ action })
-      .first()
-
-    if (!permission?.id) {
-      const inserted = await connection('up_permissions').insert({
-        document_id: randomUUID().replace(/-/g, '').slice(0, 24),
-        action,
-        created_at: now,
-        updated_at: now,
-        published_at: now,
-      })
-
-      const permissionId = Array.isArray(inserted) ? inserted[0] : inserted
-      permission = { id: Number(permissionId) }
-    }
-
-    const existingLink = await connection('up_permissions_role_lnk')
-      .select('id')
-      .where({ permission_id: permission.id, role_id: publicRole.id })
-      .first()
-
-    if (!existingLink?.id) {
-      const lastOrder = await connection('up_permissions_role_lnk')
-        .where({ role_id: publicRole.id })
-        .max<{ max?: number }>('permission_ord as max')
-        .first()
-
-      await connection('up_permissions_role_lnk').insert({
-        permission_id: permission.id,
-        role_id: publicRole.id,
-        permission_ord: (lastOrder?.max ?? 0) + 1,
-      })
-    }
-  }
-}
-
-async function ensureOrganizerEventPermissions(strapi: Core.Strapi) {
-  const connection = strapi.db.connection
-  const authenticatedRole = await connection('up_roles')
-    .select('id')
-    .where({ type: 'authenticated' })
-    .first()
-
-  if (!authenticatedRole?.id) {
+  if (!role?.id) {
     strapi.log.warn(
-      'Authenticated Users & Permissions role not found; organizer event routes may return 403.'
+      `Users & Permissions role "${roleType}" not found; required API routes may return 403.`
     )
     return
   }
 
-  const actions = [
-    'api::event.event.findMine',
-    'api::event.event.createMine',
-    'api::event.event.findMineById',
-    'api::event.event.updateMine',
-    'api::event.event.closeMine',
-  ]
-  const now = Date.now()
-
+  const permissions = strapi.db.query('plugin::users-permissions.permission')
   for (const action of actions) {
-    let permission = await connection('up_permissions')
-      .select('id')
-      .where({ action })
-      .first()
-
-    if (!permission?.id) {
-      const inserted = await connection('up_permissions').insert({
-        document_id: randomUUID().replace(/-/g, '').slice(0, 24),
-        action,
-        created_at: now,
-        updated_at: now,
-        published_at: now,
-      })
-
-      const permissionId = Array.isArray(inserted) ? inserted[0] : inserted
-      permission = { id: Number(permissionId) }
-    }
-
-    const existingLink = await connection('up_permissions_role_lnk')
-      .select('id')
-      .where({
-        permission_id: permission.id,
-        role_id: authenticatedRole.id,
-      })
-      .first()
-
-    if (!existingLink?.id) {
-      const lastOrder = await connection('up_permissions_role_lnk')
-        .where({ role_id: authenticatedRole.id })
-        .max<{ max?: number }>('permission_ord as max')
-        .first()
-
-      await connection('up_permissions_role_lnk').insert({
-        permission_id: permission.id,
-        role_id: authenticatedRole.id,
-        permission_ord: (lastOrder?.max ?? 0) + 1,
-      })
+    const existing = await permissions.findOne({
+      where: { action, role: { id: role.id } },
+      select: ['id'],
+    })
+    if (!existing) {
+      await permissions.create({ data: { action, role: role.id } })
     }
   }
 }
@@ -142,7 +48,18 @@ export default {
   async bootstrap({ strapi }: { strapi: Core.Strapi }) {
     // Keep mobile uploads correctly oriented before responsive formats are generated.
     strapi.config.set('plugin::upload.settings.autoOrientation', true)
-    await ensurePublicPhotoPermissions(strapi)
-    await ensureOrganizerEventPermissions(strapi)
+    if (process.env.NODE_ENV !== 'production') {
+      await ensureRolePermissions(strapi, 'public', [
+        'api::photo.photo.find',
+        'api::photo.photo.findOne',
+      ])
+    }
+    await ensureRolePermissions(strapi, 'authenticated', [
+      'api::event.event.findMine',
+      'api::event.event.createMine',
+      'api::event.event.findMineById',
+      'api::event.event.updateMine',
+      'api::event.event.closeMine',
+    ])
   },
 }
