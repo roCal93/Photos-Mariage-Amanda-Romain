@@ -1,1 +1,2 @@
-npx lint-staged
+cd "$(dirname "$0")/.."
+pnpm exec lint-staged
